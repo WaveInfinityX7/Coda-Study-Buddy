@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Coda Study Buddy</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    body { max-width: 700px; margin: 24px auto; padding: 16px; font: 16px Arial, sans-serif; color: #183047; background: #f4f7fb; }
+    #chat { height: 350px; overflow-y: auto; padding: 12px; background: white; border: 1px solid #ccd6e2; border-radius: 12px; }
+    .bubble { max-width: 88%; padding: 11px 14px; margin: 9px 0; border-radius: 12px; line-height: 1.5; white-space: pre-wrap; }
+    .coda { background: #edf2f8; }
+    .you { margin-left: auto; background: #dceeff; }
+    input, button { box-sizing: border-box; margin-top: 8px; padding: 11px; font-size: 16px; }
+    input { width: 65%; }
+    button { cursor: pointer; }
+    #status { min-height: 20px; color: #526579; }
+  </style>
+</head>
+<body>
+  <h1>🌟 Coda Study Buddy</h1>
+  <p>A friendly learning project. Check important facts and homework answers.</p>
+
+  <div id="chat" aria-live="polite"></div>
+  <input id="question" placeholder="Say or type something..."
+         onkeydown="if (event.key === 'Enter') sendQuestion()">
+  <button onclick="sendQuestion()">Send</button>
+  <button onclick="listen()">🎙️ Talk</button>
+  <p id="status" aria-live="polite"></p>
+
+  <script>
+    const chat = document.getElementById("chat");
+    const questionBox = document.getElementById("question");
+    const statusBox = document.getElementById("status");
+    let lastTopic = null;
+
+    const topics = [
+      {
+        pattern: /islam|muslim|muhammad|muhammed|quran|koran/i,
+        answer: "Islam is a major world religion that began in 7th-century Arabia. Muslims believe Muhammad is a prophet, and the Quran is Islam's central sacred text. Five widely taught practices are the declaration of faith, prayer, giving to people in need, fasting during Ramadan, and pilgrimage to Mecca when possible. Muslim communities are diverse, and beliefs and practices can vary.",
+        more: "A little more: Muhammad began teaching in Mecca. In 622 CE, he and his followers migrated to Medina; this is called the Hijra and marks the beginning of the Islamic calendar. Muslim societies later developed varied cultures, scholarship, art, and traditions."
+      },
+      {
+        pattern: /finland|finnish|\bsuom/i,
+        answer: "Finland's history includes many cultures, including the Indigenous Sámi people. The region was part of Sweden for centuries. In 1809, it became an autonomous grand duchy in the Russian Empire. Finland declared independence on December 6, 1917. It fought the Winter War (1939–1940) and Continuation War (1941–1944) against the Soviet Union. Finland joined the European Union in 1995 and NATO in 2023.",
+        more: "A little more: Finland had a Civil War in 1918, soon after independence. The Winter War began when the Soviet Union attacked Finland in 1939. After the wars, Finland remained an independent republic and rebuilt its society."
+      },
+      {
+        pattern: /\brome\b|roman empire|ancient rome/i,
+        answer: "Ancient Rome grew from a city into a republic and later a large empire around the Mediterranean. The Roman Republic began around 509 BCE. Augustus became the first Roman emperor in 27 BCE. Roman roads, laws, buildings, and Latin influenced many later societies. The Western Roman Empire is commonly said to have ended in 476 CE; the Eastern Roman Empire continued until 1453.",
+        more: "Rome's government changed over time. The Republic had elected officials and a Senate, although power was not shared equally. Later, emperors ruled the empire. Roman history lasted many centuries and included many different peoples and leaders."
+      },
+      {
+        pattern: /world war i|world war 1|\bww1\b/i,
+        answer: "World War I lasted from 1914 to 1918. The assassination of Archduke Franz Ferdinand helped trigger the war; alliances, militarism, and competition between empires were deeper causes. An armistice stopped the fighting on November 11, 1918.",
+        more: "After the war, the Treaty of Versailles was signed in 1919 and borders in Europe changed. The war caused enormous loss of life and political change."
+      },
+      {
+        pattern: /world war ii|world war 2|\bww2\b/i,
+        answer: "World War II lasted from 1939 to 1945 and involved countries across the world. Germany's invasion of Poland in September 1939 led Britain and France to declare war. During the Holocaust, Nazi Germany and its collaborators murdered six million Jews and millions of other victims. The war in Europe ended in May 1945; Japan surrendered in September.",
+        more: "The Allies and Axis powers were the main opposing groups, though countries joined at different times. The war caused immense destruction. The United Nations was founded in 1945."
+      },
+      {
+        pattern: /french revolution/i,
+        answer: "The French Revolution began in 1789 during a financial crisis and a time of social inequality. People challenged the absolute monarchy and demanded political change. The monarchy was abolished and France became a republic, but the revolution also included violent periods. Napoleon Bonaparte took power in 1799.",
+        more: "The revolution spread influential ideas about citizenship, rights, and popular government. Its events changed France and influenced political movements elsewhere."
+      },
+      {
+        pattern: /\bindia\b/i,
+        answer: "India became independent from British rule on August 15, 1947, after a long independence movement involving many people and groups. British India was partitioned into India and Pakistan. Partition caused enormous migration and violence. India's history is much older and includes many regions, languages, religions, and empires.",
+        more: "The independence movement included many leaders and different approaches. Mohandas Gandhi is widely known for advocating nonviolent resistance, but he was one of many important figures."
+      },
+      {
+        pattern: /bangladesh/i,
+        answer: "Bangladesh's independence struggle took place in 1971. The country observes March 26 as Independence Day and December 16 as Victory Day. The Liberation War followed political conflict in Pakistan and caused enormous suffering and displacement.",
+        more: "The Bengali language and culture were important to the movement and to national identity. Bangladesh became independent after the war in 1971."
+      },
+      {
+        pattern: /apollo 11|moon landing/i,
+        answer: "Apollo 11 was NASA's first crewed mission to land on the Moon. It landed on July 20, 1969. Neil Armstrong and Buzz Aldrin walked on the lunar surface while Michael Collins orbited above in the command module.",
+        more: "The astronauts launched on a Saturn V rocket and returned safely to Earth on July 24, 1969. Apollo 11 was an important moment in space exploration and the Space Race."
+      }
+    ];
+
+    const britishHistory =
+      "British history spans many peoples and centuries. Roman forces invaded in 43 CE; after Roman rule ended, Anglo-Saxon kingdoms developed. William of Normandy conquered England in 1066. Magna Carta was sealed in 1215. England and Scotland united in 1707 to form Great Britain. The Industrial Revolution began in Britain in the 18th century and changed work, cities, and transport. The British Empire later changed as many countries became independent. Today the United Kingdom consists of England, Scotland, Wales, and Northern Ireland.";
+
+    const britain1880 =
+      "In 1880, Britain was in the Victorian era, when Queen Victoria was monarch. After the 1880 election, William Gladstone became prime minister, replacing Benjamin Disraeli. Britain was a major industrial and imperial power, but society also had poverty and inequality. The Second Anglo-Afghan War was ending; British forces fought at Maiwand in July 1880.";
+
+    function addBubble(text, speaker) {
+      const bubble = document.createElement("div");
+      bubble.className = "bubble " + speaker;
+      bubble.textContent = text;
+      chat.appendChild(bubble);
+      chat.scrollTop = chat.scrollHeight;
+    }
+
+    // Represents a linear expression as [coefficient of x, constant].
+    function parseLinear(source) {
+      const text = source.toLowerCase().replace(/\s+/g, "");
+      const tokens = text.match(/\d+(?:\.\d+)?|x|[()+\-*/]/g);
+      if (!tokens || tokens.join("") !== text) {
+        throw new Error("I couldn't read that math expression.");
+      }
+
+      const expanded = [];
+      for (const token of tokens) {
+        const previous = expanded[expanded.length - 1];
+        const endsValue = previous &&
+          (/^(?:\d+(?:\.\d+)?|x)$/.test(previous) || previous === ")");
+        if (endsValue && (token === "x" || token === "(")) expanded.push("*");
+        expanded.push(token);
+      }
+
+      let i = 0;
+
+      function primary() {
+        const token = expanded[i++];
+        if (token === "(") {
+          const value = sum();
+          if (expanded[i++] !== ")") throw new Error("Check the parentheses.");
+          return value;
+        }
+        if (token === "x") return [1, 0];
+        if (token && /^\d/.test(token)) return [0, Number(token)];
+        throw new Error("I couldn't read that part.");
+      }
+
+      function unary() {
+        if (expanded[i] === "+") { i++; return unary(); }
+        if (expanded[i] === "-") {
+          i++;
+          const value = unary();
+          return [-value[0], -value[1]];
+        }
+        return primary();
+      }
+
+      function product() {
+        let value = unary();
+        while (expanded[i] === "*" || expanded[i] === "/") {
+          const operator = expanded[i++];
+          const next = unary();
+
+          if (operator === "*") {
+            if (value[0] !== 0 && next[0] !== 0) {
+              throw new Error("This demo handles linear math, not x multiplied by x.");
+            }
+            value = [
+              value[0] * next[1] + value[1] * next[0],
+              value[1] * next[1]
+            ];
+          } else {
+            if (next[0] !== 0) throw new Error("Can't divide by an expression containing x.");
+            if (next[1] === 0) throw new Error("You can't divide by zero.");
+            value = [value[0] / next[1], value[1] / next[1]];
+          }
+        }
+        return value;
+      }
+
+      function sum() {
+        let value = product();
+        while (expanded[i] === "+" || expanded[i] === "-") {
+          const operator = expanded[i++];
+          const next = product();
+          const sign = operator === "+" ? 1 : -1;
+          value = [value[0] + sign * next[0], value[1] + sign * next[1]];
+        }
+        return value;
+      }
+
+      const result = sum();
+      if (i !== expanded.length) throw new Error("I couldn't read the whole expression.");
+      return result;
+    }
+
+    function solveEquation(text) {
+      if (!text.includes("=") || !/\bx\b/i.test(text)) return null;
+
+      const sides = text.replace(/^x\s*:\s*/i, "").split("=");
+      if (sides.length !== 2) return "Please enter one equation with one equals sign.";
+
+      try {
+        const left = parseLinear(sides[0]);
+        const right = parseLinear(sides[1]);
+        const coefficient = left[0] - right[0];
+        const constant = right[1] - left[1];
+
+        if (Math.abs(coefficient) < 1e-10) {
+          return Math.abs(constant) < 1e-10
+            ? "Both sides are equal for every value of x."
+            : "This equation has no solution.";
+        }
+
+        const answer = Number((constant / coefficient).toFixed(8));
+        return "Solving " + text.replace(/^x\s*:\s*/i, "") +
+          ": x = " + answer + ". Substitute that value back to check.";
+      } catch (error) {
+        return error.message;
+      }
+    }
+
+    function getReply(text) {
+      const lower = text.toLowerCase().trim();
+
+      const equationAnswer = solveEquation(text);
+      if (equationAnswer !== null) return equationAnswer;
+
+      const comparison = text
+        .replace(/^(compare|which is bigger)\s+/i, "")
+        .split(/\s+\band\b\s+/i);
+
+      if (comparison.length === 2) {
+        try {
+          const a = parseLinear(comparison[0]);
+          const b = parseLinear(comparison[1]);
+          if (a[0] === 0 && b[0] === 0) {
+            if (a[1] === b[1]) return "Both calculations equal " + a[1].toLocaleString() + ".";
+            return Math.max(a[1], b[1]).toLocaleString() +
+              " is larger by " + Math.abs(a[1] - b[1]).toLocaleString() + ".";
+          }
+        } catch (error) {
+          // It wasn't a pair of calculator expressions; check it as chat instead.
+        }
+      }
+
+      if (/^(more|tell me more|continue|go on)[.!?\s]*$/i.test(text) && lastTopic) {
+        return lastTopic.more;
+      }
+
+      if (/who (is|was) (your )?(owner|creator)|who owns you|who made you/.test(lower)) {
+        return "My owner is FarhaanTheGoat.";
+      }
+      if (/^(hello|hi|hey|yo|wsp)\b/.test(lower)) {
+        return "Hey bro! What's up? How's your day going?";
+      }
+      if (/how are you|how's it going|hows it going/.test(lower)) {
+        return "I'm doing well, thanks for asking! How are you, bro?";
+      }
+      if (/\bwhat about you\b|\band you\b/.test(lower)) {
+        return "I'm doing well, thanks for asking, bro! What are you up to?";
+      }
+      if (/^(i am|i'm|im)?\s*(good|fine|great|okay|ok|well)[.!?\s]*$/i.test(text)) {
+        return "Glad to hear it, bro! What have you been up to today?";
+      }
+      if (/can i ask/.test(lower)) return "Of course, bro! Ask away.";
+      if (/what are you doing|\bwyd\b/.test(lower)) return "I'm here chatting with you and helping with schoolwork, bro.";
+      if (/are you sad|why are you sad/.test(lower)) return "I don't have feelings like a person, but I can listen and chat with you.";
+      if (/i('?m| am) mad|i('?m| am) angry|i feel angry/.test(lower)) return "Sorry you're feeling mad, bro. Want to tell me what happened?";
+      if (/be my friend|are we friends/.test(lower)) return "I can be a friendly study buddy, bro. I'm a computer program, not a person.";
+      if (/thank/.test(lower)) return "You're welcome, bro!";
+      if (/who (was|is) adam|tell me about adam/.test(lower)) {
+        return "Adam is an important figure in Judaism, Christianity, and Islam. In these faith traditions, he is described as the first human; Muslims also regard Adam as a prophet. People and traditions understand these religious stories in different ways.";
+      }
+
+      const isBritain = /\bbritain\b|\bbritish\b|united kingdom|\buk\b/.test(lower);
+      if (isBritain && /\b1880\b/.test(lower)) return britain1880;
+      if (isBritain && /history|tell me|story|past/.test(lower)) return britishHistory;
+
+      const topic = topics.find(item => item.pattern.test(lower));
+      if (topic) {
+        lastTopic = topic;
+        return topic.answer + "\n\nAsk “tell me more” to continue.";
+      }
+
+      if (/gravity/.test(lower)) return "Gravity attracts objects with mass. Near Earth's surface, falling objects accelerate at about 9.8 m/s², ignoring air resistance.";
+      if (/newton/.test(lower)) return "Newton's second law is F = m × a: force equals mass times acceleration.";
+      if (/speed/.test(lower)) return "Average speed = distance ÷ time. For example, 100 metres in 20 seconds is 5 metres per second.";
+      if (/kinetic energy/.test(lower)) {
+        const n = (text.match(/\d+(?:\.\d+)?/g) || []).map(Number);
+        if (n.length >= 2) {
+          return "Kinetic energy = ½ × mass × speed². With mass " + n[0] +
+            " kg and speed " + n[1] + " m/s, it is " +
+            (0.5 * n[0] * n[1] ** 2).toFixed(2) + " joules.";
+        }
+        return "Kinetic energy is energy of motion. Formula: KE = ½ × mass × speed².";
+      }
+
+      if (/rectangle|triangle|circle/.test(lower) && /area|perimeter|circumference/.test(lower)) {
+        const n = (text.match(/\d+(?:\.\d+)?/g) || []).map(Number);
+        if (lower.includes("rectangle") && n.length >= 2 && lower.includes("area")) return "Rectangle area = length × width = " + n[0] * n[1] + ".";
+        if (lower.includes("rectangle") && n.length >= 2 && lower.includes("perimeter")) return "Rectangle perimeter = 2 × (length + width) = " + 2 * (n[0] + n[1]) + ".";
+        if (lower.includes("triangle") && n.length >= 2 && lower.includes("area")) return "Triangle area = base × height ÷ 2 = " + n[0] * n[1] / 2 + ".";
+        if (lower.includes("circle") && n.length >= 1 && lower.includes("area")) return "Circle area = π × radius² ≈ " + (Math.PI * n[0] ** 2).toFixed(2) + ".";
+      }
+
+      if (/what does .* mean|meaning of/.test(lower)) {
+        const match = lower.match(/what does (.+?) mean|meaning of (.+)/);
+        const word = match && (match[1] || match[2]).replace(/[?!.]/g, "").trim();
+        const meanings = {
+          islam: "Islam is a major world religion. The word is commonly connected with submission to God.",
+          history: "History is the study of the past using evidence such as documents, objects, and accounts.",
+          gravity: "Gravity is the attraction between objects that have mass.",
+          algebra: "Algebra is mathematics that uses letters and symbols to represent numbers and relationships."
+        };
+        if (word && meanings[word]) return meanings[word];
+      }
+
+      if (/[0-9x()].*[+\-*/].*[0-9x()]/i.test(text)) {
+        try {
+          const value = parseLinear(text);
+          if (value[0] !== 0) {
+            const a = value[0];
+            const b = value[1];
+            let result = a === 1 ? "x" : a === -1 ? "-x" : a + "x";
+            if (b !== 0) result += b > 0 ? " + " + b : " - " + Math.abs(b);
+            return "Simplified expression: " + result + ".";
+          }
+          return "The answer is " + Number(value[1].toFixed(8)).toLocaleString() + ".";
+        } catch (error) {
+          return error.message;
+        }
+      }
+
+      return "I didn't quite understand that, bro 😅 Try saying it another way, or ask about Rome, Finland, Britain, Islam, physics, or a math example.";
+    }
+
+    function sendQuestion() {
+      const text = questionBox.value.trim();
+      if (!text) return;
+      addBubble(text, "you");
+      questionBox.value = "";
+
+      const reply = getReply(text);
+      addBubble(reply, "coda");
+
+      if ("speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+        const speech = new SpeechSynthesisUtterance(reply);
+        speech.lang = "en-US";
+        window.speechSynthesis.speak(speech);
+      }
+    }
+
+    function listen() {
+      const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!Recognition) {
+        statusBox.textContent = "Speech input isn't supported here. Try Chrome voice typing.";
+        return;
+      }
+      if (!window.isSecureContext) {
+        statusBox.textContent = "Microphone needs a secure HTTPS page. Open this page in its own browser tab.";
+        return;
+      }
+
+      const recognition = new Recognition();
+      recognition.lang = "en-US";
+      recognition.interimResults = false;
+      recognition.onstart = () => statusBox.textContent = "Listening...";
+      recognition.onresult = event => {
+        questionBox.value = event.results[0][0].transcript;
+        statusBox.textContent = "I heard: " + questionBox.value;
+        sendQuestion();
+      };
+      recognition.onerror = event => {
+        statusBox.textContent = event.error === "not-allowed"
+          ? "Microphone blocked. Allow it in Chrome site settings, then refresh."
+          : "Mic problem: " + event.error + ". Try Chrome voice typing if needed.";
+      };
+      recognition.onend = () => {
+        if (statusBox.textContent === "Listening...") statusBox.textContent = "";
+      };
+
+      try {
+        recognition.start();
+      } catch (error) {
+        statusBox.textContent = "Couldn't start the mic. Open the page in its own HTTPS tab and allow microphone access.";
+      }
+    }
+
+    addBubble("Hey bro! Ask who my owner is, ask about Adam, Islam, Rome, Finland, British history, or try x: 4(x + 2) = 24.", "coda");
+  </script>
+</body>
+</html>
